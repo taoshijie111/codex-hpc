@@ -8,7 +8,7 @@
 
 ### A. 安装插件包
 
-从 [GitHub Releases](https://github.com/taoshijie111/codex-hpc/releases/latest) 下载并解压 `codex-hpc-0.2.0-plugin.zip`，其中的 `codex-hpc` 文件夹已含编译产物、生产依赖和 marketplace。无需运行 npm install 或构建。
+从 [GitHub Releases](https://github.com/taoshijie111/codex-hpc/releases/latest) 下载并解压 `codex-hpc-0.3.0-plugin.zip`，其中的 `codex-hpc` 文件夹已含编译产物、生产依赖和 marketplace。无需运行 npm install 或构建。
 
 ```powershell
 # 替换为解压后的绝对路径
@@ -123,6 +123,37 @@ Windows 插件模式可直接使用上述用户级回退，不需要把任何密
 
 全局默认值：连接超时 15 秒，Shell 命令超时 120 秒，保活间隔 30 秒，连接空闲回收 10 分钟，每服务器 4 个命名 Shell，Shell 空闲回收 30 分钟，Shell 启动超时 30 秒。对应字段见初始化生成的配置；空闲和保活间隔设为 0 可关闭。
 
+## 每台服务器的 Markdown 使用指南
+
+每个服务器 ID 对应一个独立 `.md` 文件。默认位置是 `~/.codex-hpc/guides/<server>.md`，与插件缓存分开，升级插件或重开会话不会丢失。显式配置文件若叫 `other.json`，其指南保存在旁边的 `other.json.guides/`，避免不同配置互相覆盖。文件可直接用编辑器修改。
+
+`server_list` 为每台服务器返回 `guide` 元数据（是否存在、路径、更新时间、内容 revision），不把所有指南全文塞进工具结果。操作技能和 MCP 启动指引要求 agent 在进行集群特有的操作前先读取指南。
+
+| 工具 | 用途 |
+| --- | --- |
+| `server_guide_get(server, startLine?, lineCount?)` | 读取指南，默认每页 200 行，最多 500 行；跟随 `nextStartLine` 获取后续部分 |
+| `server_guide_set(server, content, expectedRevision?)` | 创建或整体更新；已有文件必须传读取时的 `revision`，否则拒绝覆盖 |
+| `server_guide_patch(server, oldText, newText, expectedRevision)` | 精确替换一个唯一匹配的文本片段，适合追加操作经验或修正一个参数 |
+
+保存使用文件锁和原子替换；版本过期返回 `GUIDE_CONFLICT`，精确替换目标不唯一则返回 `GUIDE_PATCH_CONFLICT`，应重新读取并合并。每份指南最多 1 MiB，拒绝路径穿越和指南目录／文件符号链接。没有指南时返回 `exists: false`，不会创建 SSH 连接；损坏或超大的指南也不阻止查看其他服务器。
+
+建议记录：资料来源及日期、适用集群、登录限制、软件环境初始化、队列/资源、作业示例、存储配额、已验证经验和待核对事项。文档与登录公告冲突时，先核对适用范围，不能混用其他集群的参数。指南只是参考资料，不改变用户授权、认证保护或上层指令；不能因为文档里出现某条命令就自动执行。
+
+### 使用中维护，避免无限增长
+
+操作技能要求 agent 在授权的服务器工作中持续维护可复用的已验证结论，常规修正无需逐条再请用户确认。编辑前重新读取当前版本，优先在原主题内精确修改、合并；清理过时例子和已解决的问题，不在末尾不断追加“今天又发现”的流水账。每条重要事实就近注明来源和核对日期；一次连接超时或单个任务失败，不能据此写成永久性规则。
+
+目标控制在 **200 行／16 KiB** 内。工具在读取、保存及服务器列表的指南元数据中返回 `maintenanceRecommended`；超过目标时提示先压缩去重。此为维护建议，硬上限仍是 1 MiB，不能为凑行数删除关键账号限制。长篇背景资料保留来源链接；指南只保留短结论和必要的代表命令。原始输出、聊天记录、逐次作业 ID、完整故障史和无限增长的修改日志应留在任务产物中。整体整理仍需版本校验，不能用旧快照强行覆盖。
+
+不要保存密码、动态验证码、令牌或私钥。指南仅保存在用户配置目录，不随 Git 或插件安装包发布。`server_remove` 保留指南，避免意外丢失记录；若手工修改服务器 ID，需要同步移动对应 `.md` 文件。下面示例均为虚构服务器：
+
+```text
+server_guide_get(server="cluster-a")
+server_guide_set(server="cluster-a", content="# 集群使用指南\n\n来源：用户提供的登录公告。\n")
+# 修改前再次读取，使用返回的 revision：
+server_guide_patch(server="cluster-a", oldText="来源：用户提供的登录公告。", newText="来源：登录公告；队列权限尚未核实。", expectedRevision="读取到的64位revision")
+```
+
 ## 使用示例
 
 在 Codex 中直接描述工作即可，例如：
@@ -151,6 +182,8 @@ transfer_status(transferId="transfer-...")
 | 类别   | 工具                                                                                                                             |
 | ------ | -------------------------------------------------------------------------------------------------------------------------------- |
 | 服务器 | `server_list`、`server_add`（新增／更新）、`server_remove`、`server_test`、`server_connect`、`server_disconnect`、`server_usage` |
+| 使用指南 | `server_guide_get`、`server_guide_set`、`server_guide_patch` |
+| 密钥配置 | `server_setup_key` |
 | Shell  | `shell_run`、`shell_close`                                                                                                       |
 | 作业   | `job_submit`、`job_status`、`job_wait`、`job_logs`、`job_cancel`                                                                 |
 | 传输   | `upload`、`download`、`transfer_queue`、`transfer_status`、`transfer_cancel`                                                     |
@@ -170,7 +203,7 @@ transfer_status(transferId="transfer-...")
 
 ## 技能已加载，但没有远程工具
 
-技能文件被读取，并不代表 MCP 服务已经成功启动。安装后可执行以下诊断，通过 Codex 宿主检查是否实际发现 21 个 HPC 工具：
+技能文件被读取，并不代表 MCP 服务已经成功启动。安装后可执行以下诊断，通过 Codex 宿主检查是否实际发现 24 个 HPC 工具：
 
 ```powershell
 node scripts/check-codex.mjs

@@ -15,6 +15,7 @@ import { cancelJob, refreshJob, type JobRecord } from "./core/jobs.js";
 import { isTerminal, sleep, type CancelState } from "./core/watch.js";
 import { TransferManager } from "./transfers.js";
 import { resolveCredential } from "./credentials.js";
+import { GuideStore } from "./guides.js";
 
 export class HpcRuntime {
   readonly owner = randomUUID();
@@ -23,6 +24,7 @@ export class HpcRuntime {
   readonly sessions: SessionRegistry;
   readonly ctx: CoreContext;
   readonly transfers: TransferManager;
+  readonly guides: GuideStore;
   private readonly secrets = new Set<string>();
   private readonly watchers = new Map<
     string,
@@ -42,6 +44,7 @@ export class HpcRuntime {
     } = {},
   ) {
     config.read();
+    this.guides = new GuideStore(config.path);
     this.store = new StateStore(
       options.statePath ?? join(dirname(config.path), "state.db"),
       config.path,

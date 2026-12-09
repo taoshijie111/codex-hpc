@@ -21,5 +21,7 @@ id_ed25519
 .codex/
 .ssh/
 .npmrc
+guides/
+*.guides/
 *.p12
 *.pfx
